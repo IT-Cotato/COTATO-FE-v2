@@ -42,7 +42,6 @@ export const WhiteOrangeKeycap = ({
             fallbackSrc={imageSrc}
             alt={title}
             className='object-cover'
-            unoptimized={true}
           />
           <div className='absolute inset-0 bg-black/20' />
         </div>
@@ -82,7 +81,6 @@ export const WhiteOrangeKeycap = ({
               fallbackSrc={imageSecondSrc}
               alt={secondTitle}
               className='object-cover'
-              unoptimized={true}
             />
             <div className='absolute inset-0 bg-black/30' />
           </div>
