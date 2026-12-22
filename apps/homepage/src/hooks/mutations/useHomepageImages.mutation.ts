@@ -10,6 +10,7 @@ import {
 import {useHomepageImagePreviewActor} from '@/components/homepage-images/HomepageImagePreviewContext';
 import {QUERY_KEYS} from '@/constants/query-keys';
 import {getHomepageImageDefinition} from '@/constants/homepage-images';
+import {warmHomepageImage} from '@/utils/homepage-image-delivery';
 import {prepareHomepageImageFile} from '@/utils/homepage-image-crop';
 import type {
   HomepageImageCrop,
@@ -98,7 +99,17 @@ export const useSaveHomepageImageMutation = () => {
         });
       }
     },
-    onSuccess: async () => {
+    onSuccess: async (saved, draft) => {
+      // 공개 URL이 확정된 새 사진만 준비한다. 실패해도 저장 결과는 유지한다.
+      if (!actor && saved.imageUrl && saved.objectKey !== draft.objectKey) {
+        void warmHomepageImage(
+          saved.slot,
+          saved.imageUrl,
+          window.location.origin
+        ).catch(() => {
+          // 첫 방문에서 Next.js가 정상적으로 다시 변환할 수 있다.
+        });
+      }
       await client.invalidateQueries({
         queryKey: QUERY_KEYS.HOMEPAGE_IMAGES.PUBLIC,
       });

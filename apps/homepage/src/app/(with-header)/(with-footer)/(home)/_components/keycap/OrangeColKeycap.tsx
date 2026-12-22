@@ -39,7 +39,6 @@ export const OrangeColKeycap = ({
           fallbackSrc={imageSrc}
           alt={title}
           className='object-cover'
-          unoptimized={true}
         />
         <div className='absolute inset-0 bg-black/20' />
       </div>

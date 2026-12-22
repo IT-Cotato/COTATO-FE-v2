@@ -2,7 +2,8 @@
 
 import Image from 'next/image';
 import {useHomepageImageDraft} from './HomepageImageDraftContext';
-import type {CSSProperties} from 'react';
+import {useState, type CSSProperties} from 'react';
+import {homepageImageSizes} from '@/utils/homepage-image-delivery';
 import {useHomepageImagesQuery} from '@/hooks/queries/useHomepageImages.query';
 import {CENTERED_IMAGE_CROP} from '@/constants/homepage-images';
 import {HOMEPAGE_IMAGE_PREVIEW_ENABLED} from './HomepageImagePreviewContext';
@@ -35,6 +36,15 @@ export const HomepageContentImage = ({
   const candidate = useHomepageImageDraft();
   const draft = candidate?.slot === slot ? candidate : undefined;
 
+  const [failedSource, setFailedSource] = useState<string>();
+  const source = draft?.source ?? image?.imageUrl ?? fallbackSrc;
+  const isSchedule = slot?.startsWith('SCHEDULE_');
+  const original =
+    unoptimized ||
+    HOMEPAGE_IMAGE_PREVIEW_ENABLED ||
+    Boolean(draft) ||
+    (isSchedule && failedSource === source);
+
   // 최초 조회 중에는 기본 사진의 중복 요청을 막고, 편집 중인 초안은 즉시 표시한다.
   if (isLoading && !draft) return null;
 
@@ -48,14 +58,16 @@ export const HomepageContentImage = ({
   } as CSSProperties;
   return (
     <Image
-      src={draft?.source ?? image?.imageUrl ?? fallbackSrc}
+      src={source}
       data-homepage-image-slot={slot}
       alt={alt}
       fill
       loading={loading}
-      sizes='(min-width: 1280px) 960px, 100vw'
-      unoptimized={
-        unoptimized || HOMEPAGE_IMAGE_PREVIEW_ENABLED || Boolean(draft)
+      sizes={homepageImageSizes(slot)}
+      unoptimized={original}
+      // 일정 변환에 실패하면 동일한 원본을 한 번만 시도한다.
+      onError={
+        isSchedule && !original ? () => setFailedSource(source) : undefined
       }
       className={`${styles.image} ${desktopFrom === 'lg' ? styles.desktopLg : styles.desktopXl} ${className}`}
       style={variables}
