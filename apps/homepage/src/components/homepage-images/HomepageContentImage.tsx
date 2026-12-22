@@ -14,7 +14,8 @@ interface HomepageContentImageProps {
   fallbackSrc: string;
   alt: string;
   className?: string;
-  priority?: boolean;
+  /** 선택된 파트만 설정 조회 직후 준비해 빠른 스크롤에서도 사진이 보이게 한다. */
+  loading?: 'lazy' | 'eager';
   unoptimized?: boolean;
   desktopFrom?: 'lg' | 'xl';
 }
@@ -25,14 +26,18 @@ export const HomepageContentImage = ({
   fallbackSrc,
   alt,
   className = '',
-  priority = false,
+  loading = 'lazy',
   unoptimized = false,
   desktopFrom = 'xl',
 }: HomepageContentImageProps) => {
-  const {data} = useHomepageImagesQuery(Boolean(slot));
+  const {data, isLoading} = useHomepageImagesQuery(Boolean(slot));
   const image = data?.find((value) => value.slot === slot);
   const candidate = useHomepageImageDraft();
   const draft = candidate?.slot === slot ? candidate : undefined;
+
+  // 최초 조회 중에는 기본 사진의 중복 요청을 막고, 편집 중인 초안은 즉시 표시한다.
+  if (isLoading && !draft) return null;
+
   const desktop = draft?.desktop ?? image?.desktop ?? CENTERED_IMAGE_CROP;
   const mobile = draft?.mobile ?? image?.mobile ?? CENTERED_IMAGE_CROP;
   const variables = {
@@ -47,7 +52,7 @@ export const HomepageContentImage = ({
       data-homepage-image-slot={slot}
       alt={alt}
       fill
-      priority={priority}
+      loading={loading}
       sizes='(min-width: 1280px) 960px, 100vw'
       unoptimized={
         unoptimized || HOMEPAGE_IMAGE_PREVIEW_ENABLED || Boolean(draft)
