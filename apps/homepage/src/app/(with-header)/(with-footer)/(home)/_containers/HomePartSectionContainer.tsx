@@ -2,7 +2,7 @@
 
 import {Button} from '@repo/ui/components/buttons/Button';
 import {motion, AnimatePresence, Variants, PanInfo} from 'framer-motion';
-import {useState, useRef, useEffect} from 'react';
+import {useState, useRef} from 'react';
 import {HomeSectionDescription} from '@/app/(with-header)/(with-footer)/(home)/_components/HomeSectionDescription';
 import {HomepageContentImage} from '@/components/homepage-images/HomepageContentImage';
 import {useHomepageImagesQuery} from '@/hooks/queries/useHomepageImages.query';
@@ -37,15 +37,6 @@ export const HomePartSectionContainer = ({
     (image) => image.slot === PART_IMAGE_SLOTS[currentPart]
   );
   const direction = currentIndex > prevIndexRef.current ? 1 : -1;
-
-  useEffect(() => {
-    PARTS.forEach((part) => {
-      const img = new window.Image();
-      img.src =
-        homepageImages?.find((image) => image.slot === PART_IMAGE_SLOTS[part])
-          ?.imageUrl ?? `/images/part-section/${part}.webp`;
-    });
-  }, [homepageImages]);
 
   const handlePartClick = (part: PartType) => {
     prevIndexRef.current = currentIndex;
@@ -152,7 +143,7 @@ export const HomePartSectionContainer = ({
                     desktopFrom='lg'
                     fallbackSrc={`/images/part-section/${currentPart}.webp`}
                     alt=''
-                    priority
+                    loading='eager'
                     className='object-cover'
                   />
                   <div className='absolute inset-0 bg-black/50' />
