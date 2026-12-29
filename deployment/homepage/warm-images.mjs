@@ -12,25 +12,14 @@ const origin = (value) => {
   return url.origin;
 };
 
-const slots = [
-  'SCHEDULE_OT',
-  'SCHEDULE_MT',
-  'SCHEDULE_SESSION',
-  'SCHEDULE_DEVTALK',
-  'SCHEDULE_COKERTHON',
-  'SCHEDULE_DEMODAY',
-  'PART_PM',
-  'PART_DESIGN',
-  'PART_FRONTEND',
-  'PART_BACKEND',
-];
+// 일정 사진은 서버 변환을 거치지 않아 준비 대상이 아니다.
+const slots = ['PART_PM', 'PART_DESIGN', 'PART_FRONTEND', 'PART_BACKEND'];
 
 const sourceFor = (slot, settings) => {
   const saved = settings.find((item) => item.slot === slot)?.imageUrl;
   if (saved == null) {
-    const [group, name] = slot.split('_');
-    const folder = group === 'PART' ? 'part-section' : 'main-schedule';
-    return `/images/${folder}/${name.toLowerCase()}.webp`;
+    const name = slot.replace('PART_', '').toLowerCase();
+    return `/images/part-section/${name}.webp`;
   }
   const url = new URL(saved);
   if (
