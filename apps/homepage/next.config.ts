@@ -3,6 +3,11 @@ import svgrConfig from '@repo/svgr-config';
 import {withSentryConfig} from '@sentry/nextjs';
 
 const nextConfig: NextConfig = {
+  // GCP 서버용 이미지에서만 켠다. Vercel과 로컬 빌드는 기존과 같다.
+  output: process.env.HOMEPAGE_STANDALONE === 'true' ? 'standalone' : undefined,
+  // 배포 후 운영 HTML에서 어느 커밋인지 확인할 수 있게 한다. null이면 Next 기본값을 쓴다.
+  generateBuildId: () => process.env.HOMEPAGE_BUILD_ID || null,
+
   webpack: svgrConfig.webpack,
   turbopack: svgrConfig.turbopack,
 
@@ -36,12 +41,16 @@ const nextConfig: NextConfig = {
         port: '',
         pathname: '/**',
       },
-      {
-        // S3 호스트
-        protocol: 'https',
-        hostname: process.env.NEXT_PUBLIC_S3_HOSTNAME || '',
-        pathname: '/**',
-      },
+      // S3 호스트. 빈 값을 넣으면 빌드가 실패하므로 값이 있을 때만 추가한다.
+      ...(process.env.NEXT_PUBLIC_S3_HOSTNAME
+        ? [
+            {
+              protocol: 'https' as const,
+              hostname: process.env.NEXT_PUBLIC_S3_HOSTNAME,
+              pathname: '/**',
+            },
+          ]
+        : []),
       {
         protocol: 'https',
         hostname: 'placehold.co',
