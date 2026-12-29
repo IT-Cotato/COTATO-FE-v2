@@ -1,0 +1,9 @@
+[Unit]
+Description=Deploy the published Cotato homepage frontend image
+Requires=docker.service
+Wants=network-online.target
+After=docker.service network-online.target
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/libexec/cotato-homepage-auto-deploy.py
+TimeoutStartSec=1800
