@@ -37,7 +37,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
-      promoted: ${{ steps.promote.outputs.promoted }}
+      build_id: ${{ steps.promote.outputs.build_id }}
     steps:
       - name: Check commit format
         run: '[[ "$SHA" =~ ^[0-9a-f]{40}$ ]]'
@@ -69,6 +69,7 @@ jobs:
           docker build --platform linux/amd64 --provenance=false \
             -f deployment/homepage/Dockerfile -t "$IMAGE:$SHA" \
             --build-arg REVISION="$SHA" \
+            --build-arg BUILD_ID="$SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
             --build-arg NEXT_PUBLIC_API_BASE_URL \
             --build-arg NEXT_PUBLIC_KAKAO_MAP_JS_KEY \
             --build-arg NEXT_PUBLIC_S3_HOSTNAME \
@@ -102,23 +103,29 @@ jobs:
           fi
           docker tag "$IMAGE:$SHA" "$IMAGE:production"
           docker push "$IMAGE:production"
-          echo "promoted=true" >> "$GITHUB_OUTPUT"
+          # 되돌리기도 같은 방법으로 확인할 수 있게 이미지에 기록된 빌드 번호를 넘긴다.
+          build_id=$(docker image inspect -f '{{index .Config.Labels "cotato.homepage.build-id"}}' "$IMAGE:$SHA")
+          test -n "$build_id"
+          echo "build_id=$build_id" >> "$GITHUB_OUTPUT"
 
   verify:
     name: Verify www.cotato.kr
     needs: publish
-    if: needs.publish.outputs.promoted == 'true'
+    if: needs.publish.outputs.build_id != ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Wait until the site serves this commit
+      # 커밋이 아니라 빌드 번호를 비교한다. 같은 커밋을 다시 빌드했을 때 이전 빌드를 성공으로 보지 않기 위해서다.
+      - name: Wait until the site serves this build
+        env:
+          BUILD_ID: ${{ needs.publish.outputs.build_id }}
         run: |
           for _ in $(seq 40); do
-            if curl -fsS --max-time 10 https://www.cotato.kr/ | grep -q "$SHA"; then
-              echo "www.cotato.kr에 $SHA 가 배포되었다." >> "$GITHUB_STEP_SUMMARY"
+            if curl -fsS --max-time 10 https://www.cotato.kr/ | grep -qF "$BUILD_ID"; then
+              echo "배포 확인: www.cotato.kr이 $BUILD_ID 를 제공한다." >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
             sleep 15
           done
-          echo "10분 안에 www.cotato.kr이 바뀌지 않았다. 서버에서 journalctl -u cotato-homepage-auto-deploy 를 확인한다." >> "$GITHUB_STEP_SUMMARY"
+          echo "배포 미확인: 10분 안에 www.cotato.kr에서 $BUILD_ID 를 찾지 못했다. 이미지는 게시되어 있어 서버가 나중에 배포할 수도 있다. 서버에서 journalctl -u cotato-homepage-auto-deploy 를 확인한다." >> "$GITHUB_STEP_SUMMARY"
           exit 1

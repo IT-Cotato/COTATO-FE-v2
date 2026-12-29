@@ -5,7 +5,7 @@ import {withSentryConfig} from '@sentry/nextjs';
 const nextConfig: NextConfig = {
   // GCP 서버용 이미지에서만 켠다. Vercel과 로컬 빌드는 기존과 같다.
   output: process.env.HOMEPAGE_STANDALONE === 'true' ? 'standalone' : undefined,
-  // 배포 후 운영 HTML에서 어느 커밋인지 확인할 수 있게 한다. null이면 Next 기본값을 쓴다.
+  // 배포 후 운영 HTML에서 어느 빌드인지 확인할 수 있게 한다. null이면 Next 기본값을 쓴다.
   generateBuildId: () => process.env.HOMEPAGE_BUILD_ID || null,
 
   webpack: svgrConfig.webpack,
