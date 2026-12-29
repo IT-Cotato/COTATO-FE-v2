@@ -3,6 +3,7 @@
 import Image from 'next/image';
 import {useHomepageImageDraft} from './HomepageImageDraftContext';
 import {useState, type CSSProperties} from 'react';
+import {homepageDefaultPhotoLoader} from '@/utils/homepage-default-photos';
 import {homepageImageSizes} from '@/utils/homepage-image-delivery';
 import {useHomepageImagesQuery} from '@/hooks/queries/useHomepageImages.query';
 import {CENTERED_IMAGE_CROP} from '@/constants/homepage-images';
@@ -36,20 +37,31 @@ export const HomepageContentImage = ({
   const candidate = useHomepageImageDraft();
   const draft = candidate?.slot === slot ? candidate : undefined;
 
-  const [failedSource, setFailedSource] = useState<string>();
-  const source = draft?.source ?? image?.imageUrl ?? fallbackSrc;
-  const isSchedule = slot?.startsWith('SCHEDULE_');
+  const [failedSources, setFailedSources] = useState<string[]>([]);
+  const isSchedule = Boolean(slot?.startsWith('SCHEDULE_'));
+  // 일정의 교체 사진을 받지 못하면 기본 사진으로 바꾼다.
+  const saved =
+    isSchedule && image?.imageUrl && failedSources.includes(image.imageUrl)
+      ? undefined
+      : image;
+  const source = draft?.source ?? saved?.imageUrl ?? fallbackSrc;
+
+  // 일정 사진은 서버 변환을 거치지 않는다. 기본 사진은 미리 만든 파일, 교체 사진은 저장소 원본을 받는다.
+  const defaultLoader =
+    source === fallbackSrc && !failedSources.includes(fallbackSrc)
+      ? homepageDefaultPhotoLoader(slot)
+      : undefined;
   const original =
     unoptimized ||
     HOMEPAGE_IMAGE_PREVIEW_ENABLED ||
     Boolean(draft) ||
-    (isSchedule && failedSource === source);
+    (isSchedule && !defaultLoader);
 
   // 최초 조회 중에는 기본 사진의 중복 요청을 막고, 편집 중인 초안은 즉시 표시한다.
   if (isLoading && !draft) return null;
 
-  const desktop = draft?.desktop ?? image?.desktop ?? CENTERED_IMAGE_CROP;
-  const mobile = draft?.mobile ?? image?.mobile ?? CENTERED_IMAGE_CROP;
+  const desktop = draft?.desktop ?? saved?.desktop ?? CENTERED_IMAGE_CROP;
+  const mobile = draft?.mobile ?? saved?.mobile ?? CENTERED_IMAGE_CROP;
   const variables = {
     '--crop-desktop-position': `${desktop.x}% ${desktop.y}%`,
     '--crop-desktop-zoom': desktop.zoom,
@@ -64,10 +76,13 @@ export const HomepageContentImage = ({
       fill
       loading={loading}
       sizes={homepageImageSizes(slot)}
+      loader={original ? undefined : defaultLoader}
       unoptimized={original}
-      // 일정 변환에 실패하면 동일한 원본을 한 번만 시도한다.
+      // 교체 사진 → 미리 만든 기본 사진 → 기본 원본 순서로 한 번씩만 시도한다.
       onError={
-        isSchedule && !original ? () => setFailedSource(source) : undefined
+        isSchedule && !draft && !failedSources.includes(source)
+          ? () => setFailedSources((sources) => [...sources, source])
+          : undefined
       }
       className={`${styles.image} ${desktopFrom === 'lg' ? styles.desktopLg : styles.desktopXl} ${className}`}
       style={variables}
