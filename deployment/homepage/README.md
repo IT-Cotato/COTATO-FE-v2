@@ -1,6 +1,49 @@
 # 홈페이지 프론트 배포 도구
 
-새 프론트 컨테이너에도 메모리·이미지 캐시 설정을 적용하고, 상태 확인 실패 시 이전 프론트로 복구하기 위한 수동 배포 도구입니다. 이 폴더를 추가하거나 PR을 생성하는 것만으로 배포되지 않습니다.
+`www.cotato.kr`은 GCP 서버의 컨테이너로 운영합니다. 자동 배포를 설치하면 `main`에 머지한 버전이 서버에 반영됩니다. 자동 배포도 아래의 수동 배포 도구를 그대로 호출하므로 메모리·캐시 정책과 실패 복구가 똑같이 적용됩니다.
+
+## 자동 배포
+
+```text
+main 머지 → CI 성공 → 이미지 빌드·실행 확인 → GHCR의 production 태그 갱신
+                                                      ↑ 1분마다 확인
+                                          서버 타이머 → 컨테이너 교체 → 실패하면 이전 버전 복구
+```
+
+- GitHub은 서버에 접속하지 않으며 서버 접속 키를 갖지 않습니다. 서버가 공개 이미지를 받아 갑니다.
+- 배포할 때마다 잠깐 접속이 끊깁니다. 로컬 시험에서는 약 1초였고 서버에서는 더 길 수 있습니다. 이미지가 뜨지 않으면 이전 버전으로 돌아갈 때까지 약 90초 끊기므로, 올리기 전에 GitHub Actions에서 `smoke-test.sh`로 먼저 띄워 봅니다.
+- 실패한 이미지는 다시 시도하지 않습니다. 사전 검사에서 거부된 경우(예: API 재시작 중)는 사이트를 건드리지 않고 1분 뒤 다시 시도합니다.
+- 이전 버전 컨테이너는 1개만 남깁니다. 자동 배포가 만든 컨테이너와 이미지만 정리하고, 수동으로 배포한 것은 지우지 않습니다.
+- 마지막 `Verify www.cotato.kr` 작업이 실제 사이트의 커밋을 확인합니다. 여기가 빨간색이면 서버에 반영되지 않은 것입니다.
+
+### 처음 한 번만 하는 설정
+
+1. GitHub 저장소의 Settings → Secrets and variables → Actions → Variables에 `HOMEPAGE_KAKAO_MAP_JS_KEY`를 추가합니다. 관리자 화면의 장소 검색에 쓰는 카카오 JavaScript 키입니다. 없으면 빌드가 실패합니다.
+2. 워크플로우가 이미지를 처음 올린 뒤, GitHub 조직의 Packages → `cotato-homepage-frontend` → Package settings에서 공개(Public)로 바꿉니다.
+3. 서버에서 수동 배포 도구가 이미 설치돼 있는지 확인하고, 이 저장소의 `main`을 받은 폴더에서 실행합니다.
+
+```bash
+sudo install -m 755 deployment/homepage/auto_deploy.py /usr/local/libexec/cotato-homepage-auto-deploy.py
+sudo install -m 644 deployment/homepage/systemd/cotato-homepage-auto-deploy.* /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now cotato-homepage-auto-deploy.timer
+```
+
+이 폴더의 스크립트를 고쳐도 서버에는 자동으로 반영되지 않습니다. 고친 뒤 위 명령을 다시 실행합니다.
+
+### 운영
+
+| 할 일              | 방법                                                                                |
+| ------------------ | ----------------------------------------------------------------------------------- |
+| 배포 기록 보기     | `journalctl -u cotato-homepage-auto-deploy --since today`                           |
+| 이전 버전으로 복귀 | GitHub Actions의 `Deploy Homepage`를 직접 실행하고 되돌릴 커밋 40자리를 입력합니다. |
+| 자동 배포 멈추기   | `sudo systemctl disable --now cotato-homepage-auto-deploy.timer`                    |
+| 수동으로 배포하기  | 타이머를 먼저 멈춥니다. 켜 두면 1분 안에 `production` 버전으로 다시 바뀝니다.       |
+| 실패한 버전 재시도 | 원인을 고친 뒤 `/var/lib/cotato/homepage-auto-deploy/failed-image`를 삭제합니다.    |
+
+## 수동 배포 도구
+
+새 프론트 컨테이너에도 메모리·이미지 캐시 설정을 적용하고, 상태 확인 실패 시 이전 프론트로 복구하기 위한 수동 배포 도구입니다.
 
 ## 파일 구성
 
@@ -9,6 +52,8 @@
 | `homepage_frontend_deploy.py` | 정책 검사, 후보 생성, 프론트 교체와 실패 복구를 처리합니다.    |
 | `runtime.example.json`        | 비밀값 없는 메모리·캐시 정책 예시입니다. 실행 로그가 아닙니다. |
 | `cache-clean.py`, `systemd/`  | 생성한 이미지 캐시의 만료·용량 정리를 처리합니다.              |
+| `Dockerfile`, `smoke-test.sh` | 운영 이미지를 만들고, 운영과 같은 제한으로 띄워 확인합니다.    |
+| `auto_deploy.py`              | 서버에서 새 이미지를 확인해 배포 도구를 호출합니다.            |
 | `tests/`                      | 운영과 분리된 정책·캐시·로컬 Docker 검증 코드입니다.           |
 
 ## 설치 전제
@@ -65,7 +110,7 @@ python3 deployment/homepage/tests/docker_deployment.py --base-image <적재한_�
 
 Docker 검증 결과 JSON·JSONL은 `--output-dir`로 저장소 밖 위치를 지정해 보관합니다. 생략 시 Git에서 제외한 `.test-results/`를 사용하며 기존 실행 ID를 덮어쓰지 않습니다. 결과 로그는 커밋하지 않고 PR 본문에는 요약만 남깁니다.
 
-이 진입점을 사용한 GCP 수동 배포에 적용되는 설정입니다. GitHub·Vercel 자동 배포를 연결하지 않습니다. 새 VM이나 다른 앱 실행 구조로 옮길 때는 운영 도구·정책·캐시 경로·타이머를 함께 검토해야 합니다.
+이 진입점을 사용한 GCP 배포에 적용되는 설정이며 Vercel 배포와는 관계없습니다. 새 VM이나 다른 앱 실행 구조로 옮길 때는 운영 도구·정책·캐시 경로·타이머를 함께 검토해야 합니다.
 
 ## 홈 사진 캐시 준비 (선택 사항)
 
@@ -79,4 +124,4 @@ node deployment/homepage/warm-images.mjs http://127.0.0.1:13701 http://127.0.0.1
 
 - 기본 사진은 공개 경로, 저장 사진은 공개 GCS 주소를 사용합니다. 관리자 인증이나 업로드가 필요하지 않습니다.
 - 일부 변환이 실패해도 다른 사진을 계속 처리하며 종료 코드는 1입니다. 저장·배포를 취소하지 않습니다. 원인을 확인한 다음 같은 명령을 다시 실행할 수 있습니다.
-- 관리자 화면에서 새 파트 사진을 저장하면 해당 사진만 백그라운드에서 준비합니다. 브라우저가 닫히거나 요청이 실패하면 다음 사용자 요청 시 변환합니다. 이 도구는 자동 배포 작업에 등록되어 있지 않습니다.
+- 관리자 화면에서 새 파트 사진을 저장하면 해당 사진만 백그라운드에서 준비합니다. 브라우저가 닫히거나 요청이 실패하면 다음 사용자 요청 시 변환합니다. 자동 배포는 이 도구를 실행하지 않습니다.

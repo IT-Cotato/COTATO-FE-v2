@@ -1,0 +1,124 @@
+name: 🚀 Deploy Homepage
+
+# main에서 CI가 성공하면 홈페이지 프론트 이미지를 만들어 GitHub 이미지 저장소(GHCR)에 올린다.
+# GitHub은 서버에 접속하지 않는다. 서버의 타이머가 1분마다 production 이미지를 확인해 교체한다.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: '되돌릴 버전의 40자리 커밋 (이미 이미지가 올라간 커밋만 가능)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+# 배포는 한 번에 하나씩 한다.
+concurrency:
+  group: deploy-homepage
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/it-cotato/cotato-homepage-frontend
+  SHA: ${{ inputs.sha || github.event.workflow_run.head_sha }}
+
+jobs:
+  publish:
+    name: Publish image
+    # fork의 PR이 main이라는 이름의 브랜치로 CI를 돌려도 실행되지 않도록 push만 허용한다.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      promoted: ${{ steps.promote.outputs.promoted }}
+    steps:
+      - name: Check commit format
+        run: '[[ "$SHA" =~ ^[0-9a-f]{40}$ ]]'
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      # CI가 통과한 바로 그 커밋을 받는다.
+      - if: github.event_name == 'workflow_run'
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SHA }}
+          persist-credentials: false
+
+      - name: Build
+        if: github.event_name == 'workflow_run'
+        env:
+          NEXT_PUBLIC_API_BASE_URL: https://api.prod.cotato.kr
+          NEXT_PUBLIC_KAKAO_MAP_JS_KEY: ${{ vars.HOMEPAGE_KAKAO_MAP_JS_KEY }}
+          NEXT_PUBLIC_S3_HOSTNAME: ${{ secrets.HOMEPAGE_S3_HOSTNAME }}
+          # 아래 값은 없어도 빌드된다. 비어 있으면 해당 기능(오류 수집, 방문 분석)이 꺼진다.
+          NEXT_PUBLIC_SENTRY_DSN: ${{ vars.HOMEPAGE_SENTRY_DSN }}
+          NEXT_PUBLIC_GOOGLE_ANALYTICS: ${{ vars.HOMEPAGE_GOOGLE_ANALYTICS }}
+          NEXT_PUBLIC_GOOGLE_TAG_MANAGER: ${{ vars.HOMEPAGE_GOOGLE_TAG_MANAGER }}
+        run: |
+          docker build --platform linux/amd64 --provenance=false \
+            -f deployment/homepage/Dockerfile -t "$IMAGE:$SHA" \
+            --build-arg REVISION="$SHA" \
+            --build-arg NEXT_PUBLIC_API_BASE_URL \
+            --build-arg NEXT_PUBLIC_KAKAO_MAP_JS_KEY \
+            --build-arg NEXT_PUBLIC_S3_HOSTNAME \
+            --build-arg NEXT_PUBLIC_SENTRY_DSN \
+            --build-arg NEXT_PUBLIC_GOOGLE_ANALYTICS \
+            --build-arg NEXT_PUBLIC_GOOGLE_TAG_MANAGER .
+
+      # 뜨지 않는 이미지가 서버까지 가지 않게 올리기 전에 확인한다.
+      - name: Smoke test
+        if: github.event_name == 'workflow_run'
+        run: deployment/homepage/smoke-test.sh "$IMAGE:$SHA" "$SHA"
+
+      - name: Push image
+        if: github.event_name == 'workflow_run'
+        run: docker push "$IMAGE:$SHA"
+
+      - name: Promote to production
+        id: promote
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # 옛 커밋의 재실행이 운영을 되돌리지 못하게 한다. 직접 실행한 되돌리기는 예외다.
+          if [ "$GITHUB_EVENT_NAME" = workflow_run ]; then
+            head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+            if [ "$head" != "$SHA" ]; then
+              echo "main의 최신 커밋이 아니라서 운영 이미지는 그대로 둔다." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          else
+            docker pull "$IMAGE:$SHA"
+          fi
+          docker tag "$IMAGE:$SHA" "$IMAGE:production"
+          docker push "$IMAGE:production"
+          echo "promoted=true" >> "$GITHUB_OUTPUT"
+
+  verify:
+    name: Verify www.cotato.kr
+    needs: publish
+    if: needs.publish.outputs.promoted == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Wait until the site serves this commit
+        run: |
+          for _ in $(seq 40); do
+            if curl -fsS --max-time 10 https://www.cotato.kr/ | grep -q "$SHA"; then
+              echo "www.cotato.kr에 $SHA 가 배포되었다." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "10분 안에 www.cotato.kr이 바뀌지 않았다. 서버에서 journalctl -u cotato-homepage-auto-deploy 를 확인한다." >> "$GITHUB_STEP_SUMMARY"
+          exit 1
