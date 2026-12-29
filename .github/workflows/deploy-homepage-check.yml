@@ -1,0 +1,57 @@
+name: 🔎 Homepage Deploy Check
+
+# 배포 관련 파일을 바꾼 PR에서 운영 이미지를 미리 만들어 띄워 본다. 이미지를 게시하지 않고 비밀값도 쓰지 않는다.
+on:
+  pull_request:
+    branches: [main, develop]
+    paths:
+      - 'deployment/homepage/**'
+      - 'apps/homepage/next.config.ts'
+      - 'apps/homepage/package.json'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'turbo.json'
+      - '.github/workflows/deploy-homepage*.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-homepage-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit-test:
+    name: Deploy script tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Run unit tests
+        run: python3 -m unittest discover -s deployment/homepage/tests -p 'test_*.py' -v
+
+  image:
+    name: Build and run image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # 카카오 키는 테스트용 값이다. 실제 키가 맞는지는 이 검사로 알 수 없다.
+      - name: Build
+        run: |
+          docker build --platform linux/amd64 --provenance=false \
+            -f deployment/homepage/Dockerfile -t homepage-check \
+            --build-arg REVISION="$GITHUB_SHA" \
+            --build-arg BUILD_ID="$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
+            --build-arg NEXT_PUBLIC_API_BASE_URL=https://api.prod.cotato.kr \
+            --build-arg NEXT_PUBLIC_KAKAO_MAP_JS_KEY=pr-check-only .
+
+      - name: Smoke test
+        run: deployment/homepage/smoke-test.sh homepage-check "$GITHUB_SHA"
