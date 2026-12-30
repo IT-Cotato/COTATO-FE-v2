@@ -13,6 +13,8 @@
   "globalPassThroughEnv": [
     "API_BASE_URL",
     "AUTH_ALLOWED_ORIGINS",
+    "HOMEPAGE_BUILD_ID",
+    "HOMEPAGE_STANDALONE",
     "VERCEL",
     "VERCEL_URL",
     "VERCEL_BRANCH_URL",
