@@ -182,17 +182,16 @@ export const uploadHomepageImage = async (
         true
       )
     );
+  // 크기별 주소가 빠지거나 겹치면 파일을 하나도 올리지 않는다. 이전 서버는 목록 자체를 보내지 않는다.
+  const requested = sized.map(({width}) => width).sort((a, b) => a - b);
+  const received = sizedUploads?.map(({width}) => width).sort((a, b) => a - b);
+  if (received && received.join() !== requested.join())
+    throw new Error('업로드 주소를 확인하지 못했습니다.');
   await Promise.all([
     putHomepageImageFile(uploadUrl, original, contentType, actor),
     ...(sizedUploads ?? []).map((upload) => {
-      const match = sized.find(({width}) => width === upload.width);
-      if (!match) throw new Error('업로드 주소를 확인하지 못했습니다.');
-      return putHomepageImageFile(
-        upload.uploadUrl,
-        match.file,
-        contentType,
-        actor
-      );
+      const {file} = sized.find(({width}) => width === upload.width)!;
+      return putHomepageImageFile(upload.uploadUrl, file, contentType, actor);
     }),
   ]);
   return objectKey;
