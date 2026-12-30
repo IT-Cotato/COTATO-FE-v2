@@ -12,6 +12,7 @@ import {
   HOMEPAGE_IMAGE_PREVIEW_ENABLED,
   type HomepageImagePreviewActor,
 } from '@/components/homepage-images/HomepageImagePreviewContext';
+import type {PreparedHomepageImage} from '@/utils/homepage-image-crop';
 
 /** API 내부 오류나 서명 URL을 그대로 노출하지 않고 사용자에게 필요한 설명만 전달한다. */
 export class HomepageImageRequestError extends Error {
@@ -136,21 +137,13 @@ export const saveHomepageText = async (
     )
   );
 
-export const uploadHomepageImage = async (
-  slot: HomepageImageSlot,
+const putHomepageImageFile = async (
+  uploadUrl: string,
   file: File,
+  contentType: string,
   actor?: HomepageImagePreviewActor
 ) => {
-  const upload = HomepageImageUploadSchema.parse(
-    await request(
-      ENDPOINT.HOMEPAGE_IMAGES.UPLOAD_URL,
-      'POST',
-      {slot, contentType: file.type, size: file.size},
-      actor,
-      true
-    )
-  );
-  const url = new URL(upload.uploadUrl);
+  const url = new URL(uploadUrl);
   const allowed = actor
     ? HOMEPAGE_IMAGE_PREVIEW_ENABLED &&
       url.protocol === 'http:' &&
@@ -161,10 +154,45 @@ export const uploadHomepageImage = async (
   const response = await fetch(url, {
     method: 'PUT',
     credentials: 'omit',
-    headers: {'Content-Type': upload.contentType},
+    headers: {'Content-Type': contentType},
     body: file,
   });
   if (!response.ok)
     throw new Error('사진 업로드에 실패했습니다. 다시 시도해 주세요.');
-  return upload.objectKey;
+};
+
+/** 원본과 크기별 파일을 모두 올린 뒤 키를 돌려준다. 하나라도 실패하면 저장하지 않아 기존 사진이 유지된다. */
+export const uploadHomepageImage = async (
+  slot: HomepageImageSlot,
+  {original, sized}: PreparedHomepageImage,
+  actor?: HomepageImagePreviewActor
+) => {
+  const {objectKey, uploadUrl, contentType, sizedUploads} =
+    HomepageImageUploadSchema.parse(
+      await request(
+        ENDPOINT.HOMEPAGE_IMAGES.UPLOAD_URL,
+        'POST',
+        {
+          slot,
+          contentType: original.type,
+          size: original.size,
+          widths: sized.map(({width}) => width),
+        },
+        actor,
+        true
+      )
+    );
+  // 크기별 주소가 빠지거나 겹치면 파일을 하나도 올리지 않는다. 이전 서버는 목록 자체를 보내지 않는다.
+  const requested = sized.map(({width}) => width).sort((a, b) => a - b);
+  const received = sizedUploads?.map(({width}) => width).sort((a, b) => a - b);
+  if (received && received.join() !== requested.join())
+    throw new Error('업로드 주소를 확인하지 못했습니다.');
+  await Promise.all([
+    putHomepageImageFile(uploadUrl, original, contentType, actor),
+    ...(sizedUploads ?? []).map((upload) => {
+      const {file} = sized.find(({width}) => width === upload.width)!;
+      return putHomepageImageFile(upload.uploadUrl, file, contentType, actor);
+    }),
+  ]);
+  return objectKey;
 };

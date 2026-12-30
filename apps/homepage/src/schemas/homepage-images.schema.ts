@@ -48,6 +48,15 @@ export const HomepageImageUploadSchema = z.object({
   objectKey: z.string(),
   uploadUrl: z.string().url(),
   contentType: z.string(),
+  // 크기별 업로드를 지원하지 않는 이전 서버는 이 값을 보내지 않는다. 그때는 원본만 올린다.
+  sizedUploads: z
+    .array(
+      z.object({
+        width: z.number().int().positive(),
+        uploadUrl: z.string().url(),
+      })
+    )
+    .nullish(),
 });
 
 /** 사진과 PC·모바일 표시 설정을 함께 저장한다. 최초 저장의 revision은 null이다. */

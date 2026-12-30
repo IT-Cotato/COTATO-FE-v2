@@ -1,9 +1,10 @@
 'use client';
 
+import Image from 'next/image';
 import {useState, useRef} from 'react';
-import Collaboration from '@/assets/home/core-value/collaboration.svg';
-import Ownership from '@/assets/home/core-value/ownership.svg';
-import Growth from '@/assets/home/core-value/growth.svg';
+import Collaboration from '@/assets/home/core-value/collaboration.webp';
+import Ownership from '@/assets/home/core-value/ownership.webp';
+import Growth from '@/assets/home/core-value/growth.webp';
 import {HomeSectionHeader} from '@/app/(with-header)/(with-footer)/(home)/_components/HomeSectionHeader';
 import {
   FADE_IN_UP_CONTAINER,
@@ -17,17 +18,17 @@ export const HomeCoreValue = () => {
 
   const items = [
     {
-      defaultIcon: Collaboration,
+      icon: Collaboration,
       title: 'Code Together',
       desc: '함께 성장하는 협업',
     },
     {
-      defaultIcon: Ownership,
+      icon: Ownership,
       title: 'Own the Trip',
       desc: '주도적으로 만들어가는 여정',
     },
     {
-      defaultIcon: Growth,
+      icon: Growth,
       title: 'Arrive Together',
       desc: '함께 도전하며 도착하는 경험',
     },
@@ -69,7 +70,12 @@ export const HomeCoreValue = () => {
                 variants={FADE_IN_UP_ITEM}
                 className='flex min-w-full snap-center flex-col items-center lg:min-w-70 lg:snap-align-none'>
                 <div className='relative h-auto w-auto' aria-hidden='true'>
-                  <item.defaultIcon className='h-50 w-50 lg:h-75 lg:w-75' />
+                  <Image
+                    src={item.icon}
+                    alt=''
+                    unoptimized
+                    className='h-50 w-50 object-contain lg:h-75 lg:w-75'
+                  />
                 </div>
                 <div className='mt-3 flex flex-col items-center gap-2 lg:gap-3'>
                   <h3 className='text-h3 font-bold whitespace-nowrap text-neutral-600'>

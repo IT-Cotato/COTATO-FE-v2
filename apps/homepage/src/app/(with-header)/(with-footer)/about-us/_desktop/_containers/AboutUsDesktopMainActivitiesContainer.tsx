@@ -55,7 +55,6 @@ export const AboutUsDesktopMainActivitiesContainer = ({
                 fallbackSrc={activity.src}
                 desktopFrom='lg'
                 alt=''
-                unoptimized
                 aria-hidden='true'
                 className='object-cover'
               />
@@ -105,7 +104,6 @@ export const AboutUsDesktopMainActivitiesContainer = ({
                     fallbackSrc={selectedActivity.src}
                     desktopFrom='lg'
                     alt=''
-                    unoptimized
                     className='object-cover'
                   />
                 </motion.div>

@@ -35,7 +35,6 @@ export const AboutUsMobileMainActivitiesContainer = ({
                   fallbackSrc={activity.src}
                   desktopFrom='lg'
                   alt=''
-                  unoptimized
                   className='object-cover'
                 />
                 <div className='absolute inset-0 z-10 bg-black/50' />
