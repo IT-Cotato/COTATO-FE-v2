@@ -1,0 +1,16 @@
+/* 화면에 나온 글자가 든 조각만 받는다. 전체 폰트(2MB)를 첫 방문에 미리 받지 않는다. */
+@import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
+
+/* 폰트를 받는 동안 쓰는 대체 글꼴의 높이를 맞춰 화면이 밀리지 않게 한다. */
+@font-face {
+  font-family: 'Pretendard Fallback';
+  src: local('Arial');
+  ascent-override: 93.76%;
+  descent-override: 23.75%;
+  line-gap-override: 0%;
+  size-adjust: 101.55%;
+}
+
+:root {
+  --font-pretendard: 'Pretendard Variable', 'Pretendard Fallback';
+}
