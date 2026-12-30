@@ -1,7 +1,7 @@
 import type {Metadata} from 'next';
+import '@/styles/fonts.css';
 import '@repo/ui/styles.css';
 import '@/styles/globals.css';
-import localFont from 'next/font/local';
 import Providers from '@/app/providers';
 import {AuthProvider} from '@/components/providers/AuthProvider';
 import {GoogleAnalytics} from '@/lib/GoogleAnalytics';
@@ -64,20 +64,6 @@ export const metadata: Metadata = {
   },
 };
 
-const pretendard = localFont({
-  src: '../fonts/Pretendard/PretendardVariable.woff2',
-  variable: '--font-pretendard',
-  display: 'swap',
-  weight: '45 920',
-});
-
-const roboto = localFont({
-  src: '../fonts/Roboto/RobotoVariable.ttf',
-  variable: '--font-roboto',
-  display: 'swap',
-  weight: '100 900',
-});
-
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -88,7 +74,7 @@ export default function RootLayout({
   return (
     <html
       lang='ko'
-      className={`${pretendard.variable} ${roboto.variable} antialiased`}
+      className='antialiased'
       style={
         {
           '--header-height': `${MOBILE_HEADER_HEIGHT}px`,

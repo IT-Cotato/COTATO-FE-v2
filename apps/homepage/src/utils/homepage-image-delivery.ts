@@ -1,48 +1,53 @@
 import type {HomepageImageSlot} from '@/schemas/homepage-images.schema';
 
-// object-cover가 세로로 긴 카드까지 채우는 데 필요한 폭을 고려한다.
-const square = '(min-width: 1280px) 360px, 180px';
-const part = '(min-width: 1280px) 960px, 100vw';
-const sizes: Partial<Record<HomepageImageSlot, string>> = {
+interface PhotoDelivery {
+  /** object-cover가 세로로 긴 카드까지 채우는 데 필요한 폭을 고려한다. */
+  sizes: string;
+  /** 새 사진을 올릴 때 만드는 파일 폭이다. 일반·고해상도 PC와 모바일에 맞춘다. */
+  widths: number[];
+}
+
+const square: PhotoDelivery = {
+  sizes: '(min-width: 1280px) 360px, 180px',
+  widths: [384, 640, 750],
+};
+const wide = [828, 1080, 1200, 1920];
+const part: PhotoDelivery = {
+  sizes: '(min-width: 1280px) 960px, 100vw',
+  widths: wide,
+};
+const deliveries: Partial<Record<HomepageImageSlot, PhotoDelivery>> = {
   SCHEDULE_OT: square,
   SCHEDULE_MT: square,
-  SCHEDULE_SESSION: '(min-width: 1280px) 800px, 480px',
-  SCHEDULE_DEVTALK: '(min-width: 1280px) 420px, 200px',
-  SCHEDULE_COKERTHON: '(min-width: 1280px) 560px, 324px',
-  SCHEDULE_DEMODAY: '(min-width: 1280px) 820px, 324px',
+  SCHEDULE_SESSION: {
+    sizes: '(min-width: 1280px) 800px, 480px',
+    widths: [640, ...wide],
+  },
+  SCHEDULE_DEVTALK: {
+    sizes: '(min-width: 1280px) 420px, 200px',
+    widths: [384, 640, 1080],
+  },
+  SCHEDULE_COKERTHON: {
+    sizes: '(min-width: 1280px) 560px, 324px',
+    widths: [384, 640, 750, 1080, 1200],
+  },
+  SCHEDULE_DEMODAY: {
+    sizes: '(min-width: 1280px) 820px, 324px',
+    widths: [384, 750, 828, 1080, 1920],
+  },
 };
 
-// 서버 변환을 쓰는 파트 사진의 일반 PC(1440px, 1x)와 모바일(390px, 2x) 폭이다.
-const PART_WARM_WIDTHS = [828, 1080];
-
 export const homepageImageSizes = (slot?: HomepageImageSlot) =>
-  (slot && sizes[slot]) || part;
+  ((slot && deliveries[slot]) || part).sizes;
 
-/** 관리자 저장 또는 배포 후 호출한다. 변환을 거치는 파트 사진만 하나씩 준비해 서버 부하를 제한한다. */
-export const warmHomepageImage = async (
+/** 원본보다 크게 늘리지 않는다. 작은 사진은 원본 폭을 가장 큰 파일로 쓴다. */
+export const homepageImageWidths = (
   slot: HomepageImageSlot,
-  source: string,
-  origin: string
+  originalWidth: number
 ) => {
-  if (!slot.startsWith('PART_')) return;
-  for (const width of PART_WARM_WIDTHS) {
-    const url = new URL('/_next/image', origin);
-    url.searchParams.set('url', source);
-    url.searchParams.set('w', String(width));
-    url.searchParams.set('q', '75');
-    const response = await fetch(url, {
-      headers: {Accept: 'image/webp'},
-      credentials: 'omit',
-      redirect: 'error',
-      signal: AbortSignal.timeout(15000),
-    });
-    if (
-      !response.ok ||
-      !response.headers.get('content-type')?.startsWith('image/')
-    ) {
-      await response.body?.cancel();
-      throw new Error('이미지 변환에 실패했습니다.');
-    }
-    await response.arrayBuffer();
-  }
+  const {widths} = deliveries[slot] ?? part;
+  const smaller = widths.filter((width) => width < originalWidth);
+  return smaller.length === widths.length
+    ? widths
+    : [...smaller, originalWidth];
 };
